@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import API from "../api";
 
 function Home() {
     const user = JSON.parse(localStorage.getItem("user"));
@@ -8,7 +8,6 @@ function Home() {
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    // All shopping categories
     const categories = [
         {
             name: "Beauty & Personal Care",
@@ -44,28 +43,34 @@ function Home() {
         }
     ];
 
-    // Generate a consistent ID for each category
+    // Generate category section IDs
     const getCategoryId = (name) =>
         "category-" + name
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, "-")
             .replace(/^-|-$/g, "");
 
-    // Fetch products from database
+    // Fetch products when page loads
     useEffect(() => {
         fetchProducts();
     }, []);
 
     const fetchProducts = async () => {
         try {
-            const response = await axios.get(
-                "http://localhost:5000/api/products"
-            );
+            const response = await API.get("/api/products");
 
-            setProducts(response.data);
+            console.log("Products API response:", response.data);
+
+            // Handle both array and { products: [...] } responses
+            const productList = Array.isArray(response.data)
+                ? response.data
+                : response.data.products || [];
+
+            setProducts(productList);
 
         } catch (error) {
             console.error("Failed to fetch products:", error);
+            setProducts([]);
         } finally {
             setLoading(false);
         }
@@ -81,8 +86,8 @@ function Home() {
         }
 
         try {
-            const response = await axios.post(
-                "http://localhost:5000/api/cart/add",
+            const response = await API.post(
+                "/api/cart/add",
                 {
                     product_id: productId,
                     quantity: 1
@@ -104,9 +109,15 @@ function Home() {
         }
     };
 
+    // Normalize category names to avoid spaces/case mismatches
+    const normalizeCategory = (category) =>
+        String(category || "Uncategorized")
+            .trim()
+            .toLowerCase();
+
     // Group products by category
     const groupedProducts = products.reduce((groups, product) => {
-        const category = product.category || "Uncategorized";
+        const category = normalizeCategory(product.category);
 
         if (!groups[category]) {
             groups[category] = [];
@@ -162,7 +173,9 @@ function Home() {
 
                     <button
                         style={styles.shopButton}
-                        onClick={() => scrollToCategory("Beauty & Personal Care")}
+                        onClick={() =>
+                            scrollToCategory("Beauty & Personal Care")
+                        }
                     >
                         Explore Collections →
                     </button>
@@ -174,6 +187,7 @@ function Home() {
             <section style={styles.section}>
 
                 <div style={styles.sectionHeader}>
+
                     <p style={styles.smallTitle}>
                         EXPLORE COLLECTIONS
                     </p>
@@ -185,6 +199,7 @@ function Home() {
                     <p style={styles.sectionText}>
                         Find everything you need in one place.
                     </p>
+
                 </div>
 
                 <div style={styles.categoryGrid}>
@@ -193,7 +208,9 @@ function Home() {
                         <div
                             key={category.name}
                             style={styles.categoryCard}
-                            onClick={() => scrollToCategory(category.name)}
+                            onClick={() =>
+                                scrollToCategory(category.name)
+                            }
                         >
 
                             <img
@@ -203,23 +220,27 @@ function Home() {
                             />
 
                             <div style={styles.categoryOverlay}>
+
                                 <h3>{category.name}</h3>
 
                                 <span>
                                     Explore Collection →
                                 </span>
+
                             </div>
 
                         </div>
                     ))}
 
                 </div>
+
             </section>
 
-            {/* PRODUCT SECTIONS */}
+            {/* PRODUCT SECTION */}
             <section style={styles.section}>
 
                 <div style={styles.sectionHeader}>
+
                     <p style={styles.smallTitle}>
                         OUR COLLECTION
                     </p>
@@ -231,6 +252,7 @@ function Home() {
                     <p style={styles.sectionText}>
                         Explore products selected for you.
                     </p>
+
                 </div>
 
                 {loading ? (
@@ -239,14 +261,23 @@ function Home() {
                         Loading products...
                     </h3>
 
+                ) : products.length === 0 ? (
+
+                    <h3 style={styles.message}>
+                        No products available. Please try again later.
+                    </h3>
+
                 ) : (
 
                     categories.map((category) => {
 
                         const categoryProducts =
-                            groupedProducts[category.name] || [];
+                            groupedProducts[
+                                normalizeCategory(category.name)
+                            ] || [];
 
                         return (
+
                             <div
                                 key={category.name}
                                 id={getCategoryId(category.name)}
@@ -275,6 +306,7 @@ function Home() {
                                             >
 
                                                 <div style={styles.productImageBox}>
+
                                                     <img
                                                         src={
                                                             product.image ||
@@ -283,6 +315,7 @@ function Home() {
                                                         alt={product.name}
                                                         style={styles.productImage}
                                                     />
+
                                                 </div>
 
                                                 <div style={styles.productInfo}>
@@ -294,7 +327,7 @@ function Home() {
                                                     </p>
 
                                                     <p style={styles.stock}>
-                                                        {product.stock > 0
+                                                        {Number(product.stock) > 0
                                                             ? `Available: ${product.stock}`
                                                             : "Out of Stock"}
                                                     </p>
@@ -302,16 +335,16 @@ function Home() {
                                                     <button
                                                         style={{
                                                             ...styles.button,
-                                                            ...(product.stock <= 0
+                                                            ...(Number(product.stock) <= 0
                                                                 ? styles.disabledButton
                                                                 : {})
                                                         }}
-                                                        disabled={product.stock <= 0}
+                                                        disabled={Number(product.stock) <= 0}
                                                         onClick={() =>
                                                             handleAddToCart(product.id)
                                                         }
                                                     >
-                                                        {product.stock > 0
+                                                        {Number(product.stock) > 0
                                                             ? "ADD TO CART"
                                                             : "OUT OF STOCK"}
                                                     </button>
@@ -327,57 +360,86 @@ function Home() {
                                 )}
 
                             </div>
+
                         );
+
                     })
+
                 )}
 
-                {/* Products not assigned to the 8 main categories */}
-                {groupedProducts["Uncategorized"] && (
+                {/* UNCATEGORIZED PRODUCTS */}
+                {groupedProducts["uncategorized"] && (
+
                     <div
                         id={getCategoryId("Uncategorized")}
                         style={styles.productSection}
                     >
+
                         <h2 style={styles.categoryHeading}>
                             Uncategorized
                         </h2>
 
                         <div style={styles.productGrid}>
-                            {groupedProducts["Uncategorized"].map((product) => (
-                                <div key={product.id} style={styles.productCard}>
+
+                            {groupedProducts["uncategorized"].map((product) => (
+
+                                <div
+                                    key={product.id}
+                                    style={styles.productCard}
+                                >
+
                                     <img
-                                        src={product.image || "https://placehold.co/500x400/222/fff?text=ShopEasy"}
+                                        src={
+                                            product.image ||
+                                            "https://placehold.co/500x400/222/fff?text=ShopEasy"
+                                        }
                                         alt={product.name}
                                         style={styles.productImage}
                                     />
 
                                     <div style={styles.productInfo}>
+
                                         <h3>{product.name}</h3>
+
                                         <p style={styles.price}>
                                             ₹{Number(product.price).toLocaleString("en-IN")}
                                         </p>
+
                                         <button
                                             style={styles.button}
-                                            disabled={product.stock <= 0}
-                                            onClick={() => handleAddToCart(product.id)}
+                                            disabled={Number(product.stock) <= 0}
+                                            onClick={() =>
+                                                handleAddToCart(product.id)
+                                            }
                                         >
-                                            ADD TO CART
+                                            {Number(product.stock) > 0
+                                                ? "ADD TO CART"
+                                                : "OUT OF STOCK"}
                                         </button>
+
                                     </div>
+
                                 </div>
+
                             ))}
+
                         </div>
+
                     </div>
+
                 )}
 
             </section>
 
-            {/* FOOTER BANNER */}
+            {/* FOOTER */}
             <section style={styles.footerBanner}>
+
                 <h2>YOUR STYLE. YOUR CHOICE.</h2>
 
                 <p>
                     Everything you love, just one click away.
                 </p>
+
             </section>
 
         </div>
@@ -584,6 +646,7 @@ const styles = {
         margin: "20px 5%",
         borderRadius: "12px"
     }
+
 };
 
 export default Home;
