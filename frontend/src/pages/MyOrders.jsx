@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import API from "../api";
 import { useNavigate } from "react-router-dom";
 
 function MyOrders() {
@@ -18,8 +18,8 @@ function MyOrders() {
         const token = localStorage.getItem("token");
 
         try {
-            const response = await axios.get(
-                "http://localhost:5000/api/orders/my-orders",
+            const response = await API.get(
+                "/api/orders/my-orders",
                 {
                     headers: {
                         Authorization: `Bearer ${token}`

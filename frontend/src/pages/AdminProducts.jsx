@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import API from "../api";
 
 const categories = [
     "Beauty & Personal Care",
@@ -34,9 +34,7 @@ function AdminProducts() {
     // FETCH PRODUCTS
     const fetchProducts = async () => {
         try {
-            const response = await axios.get(
-                "http://localhost:5000/api/products"
-            );
+            const response = await API.get("/api/products");
 
             setProducts(response.data);
 
@@ -90,8 +88,8 @@ function AdminProducts() {
 
             if (editingId) {
 
-                await axios.put(
-                    `http://localhost:5000/api/products/${editingId}`,
+                await API.put(
+                    `/api/products/${editingId}`,
                     productData,
                     config
                 );
@@ -100,8 +98,8 @@ function AdminProducts() {
 
             } else {
 
-                await axios.post(
-                    "http://localhost:5000/api/products",
+                await API.post(
+                    "/api/products",
                     productData,
                     config
                 );
@@ -149,8 +147,8 @@ function AdminProducts() {
 
         try {
 
-            await axios.delete(
-                `http://localhost:5000/api/products/${id}`,
+            await API.delete(
+                `/api/products/${id}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`

@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import API from "../api";
 import { useNavigate } from "react-router-dom";
 
 function Cart() {
@@ -15,8 +15,8 @@ function Cart() {
         const token = localStorage.getItem("token");
 
         try {
-            const response = await axios.get(
-                "http://localhost:5000/api/cart",
+            const response = await API.get(
+                "/api/cart",
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -35,8 +35,8 @@ function Cart() {
         const token = localStorage.getItem("token");
 
         try {
-            const response = await axios.delete(
-                `http://localhost:5000/api/cart/remove/${cartId}`,
+            const response = await API.delete(
+                `/api/cart/remove/${cartId}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -56,8 +56,8 @@ function Cart() {
         const token = localStorage.getItem("token");
 
         try {
-            const response = await axios.put(
-                `http://localhost:5000/api/cart/decrease/${cartId}`,
+            const response = await API.put(
+                `/api/cart/decrease/${cartId}`,
                 {},
                 {
                     headers: {
@@ -81,8 +81,8 @@ function Cart() {
         const token = localStorage.getItem("token");
 
         try {
-            await axios.post(
-                "http://localhost:5000/api/cart/add",
+            await API.post(
+                "/api/cart/add",
                 {
                     product_id: productId,
                     quantity: 1
@@ -96,12 +96,15 @@ function Cart() {
 
             fetchCart();
         } catch (error) {
-            alert("Failed to increase quantity");
+            alert(
+                error.response?.data?.message ||
+                "Failed to increase quantity"
+            );
         }
     };
 
     const total = cartItems.reduce(
-        (sum, item) => sum + item.price * item.quantity,
+        (sum, item) => sum + Number(item.price) * item.quantity,
         0
     );
 
@@ -136,7 +139,9 @@ function Cart() {
                                     <strong>{item.quantity}</strong>
 
                                     <button
-                                        onClick={() => handleIncrease(item.product_id)}
+                                        onClick={() =>
+                                            handleIncrease(item.product_id)
+                                        }
                                     >
                                         +
                                     </button>
@@ -181,18 +186,21 @@ const styles = {
         border: "1px solid #ddd",
         borderRadius: "10px"
     },
+
     image: {
         width: "120px",
         height: "100px",
         objectFit: "cover",
         borderRadius: "8px"
     },
+
     quantity: {
         display: "flex",
         alignItems: "center",
         gap: "15px",
         margin: "10px 0"
     },
+
     removeButton: {
         padding: "8px 15px",
         backgroundColor: "#e74c3c",
@@ -201,6 +209,7 @@ const styles = {
         borderRadius: "5px",
         cursor: "pointer"
     },
+
     checkoutButton: {
         padding: "12px 25px",
         backgroundColor: "#27ae60",

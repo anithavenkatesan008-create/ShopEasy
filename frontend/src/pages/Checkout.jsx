@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import API from "../api";
 import { useNavigate } from "react-router-dom";
 
 function Checkout() {
@@ -17,8 +17,8 @@ function Checkout() {
         const token = localStorage.getItem("token");
 
         try {
-            const response = await axios.get(
-                "http://localhost:5000/api/cart",
+            const response = await API.get(
+                "/api/cart",
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -34,7 +34,7 @@ function Checkout() {
     };
 
     const total = cartItems.reduce(
-        (sum, item) => sum + item.price * item.quantity,
+        (sum, item) => sum + Number(item.price) * item.quantity,
         0
     );
 
@@ -44,8 +44,8 @@ function Checkout() {
         const token = localStorage.getItem("token");
 
         try {
-            const response = await axios.post(
-                "http://localhost:5000/api/orders/place",
+            const response = await API.post(
+                "/api/orders/place",
                 { address },
                 {
                     headers: {
@@ -125,12 +125,14 @@ const styles = {
         border: "1px solid #ddd",
         borderRadius: "10px"
     },
+
     item: {
         display: "flex",
         justifyContent: "space-between",
         padding: "12px",
         borderBottom: "1px solid #ddd"
     },
+
     textarea: {
         width: "100%",
         height: "100px",
@@ -138,6 +140,7 @@ const styles = {
         marginBottom: "15px",
         boxSizing: "border-box"
     },
+
     button: {
         padding: "12px 25px",
         backgroundColor: "#222",

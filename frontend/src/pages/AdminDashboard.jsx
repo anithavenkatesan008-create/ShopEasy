@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import API from "../api";
 
 function AdminDashboard() {
 
@@ -21,8 +21,8 @@ function AdminDashboard() {
 
         try {
 
-            const response = await axios.get(
-                "http://localhost:5000/api/orders/admin/all",
+            const response = await API.get(
+                "/api/orders/admin/all",
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -89,8 +89,8 @@ function AdminDashboard() {
 
         try {
 
-            const response = await axios.put(
-                `http://localhost:5000/api/orders/admin/update-status/${orderId}`,
+            const response = await API.put(
+                `/api/orders/admin/update-status/${orderId}`,
                 { status },
                 {
                     headers: {

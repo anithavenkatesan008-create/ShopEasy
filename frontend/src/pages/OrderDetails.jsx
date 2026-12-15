@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import API from "../api";
 import { useParams, useNavigate } from "react-router-dom";
 
 function OrderDetails() {
@@ -20,8 +20,8 @@ function OrderDetails() {
         const token = localStorage.getItem("token");
 
         try {
-            const response = await axios.get(
-                `http://localhost:5000/api/orders/${id}`,
+            const response = await API.get(
+                `/api/orders/${id}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -97,7 +97,7 @@ function OrderDetails() {
 
                             <p>
                                 Subtotal: ₹
-                                {(item.price * item.quantity).toFixed(2)}
+                                {(Number(item.price) * item.quantity).toFixed(2)}
                             </p>
                         </div>
 
