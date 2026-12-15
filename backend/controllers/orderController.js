@@ -6,7 +6,6 @@ const db = require("../config/db");
 // ==================================
 
 exports.placeOrder = (req, res) => {
-
     const user_id = req.user.id;
     const { address } = req.body;
 
@@ -16,215 +15,240 @@ exports.placeOrder = (req, res) => {
         });
     }
 
-    // Start MySQL transaction
-    db.beginTransaction((err) => {
-
+    // Get one connection from the pool
+    db.getConnection((err, connection) => {
         if (err) {
-            console.log("TRANSACTION ERROR:", err);
+            console.log("CONNECTION ERROR:", err);
 
             return res.status(500).json({
-                message: "Transaction failed"
+                message: "Database connection failed"
             });
         }
 
-        // Fetch cart items and lock corresponding product rows
-        const cartSql = `
-            SELECT
-                cart.product_id,
-                cart.quantity,
-                products.name,
-                products.price,
-                products.stock
-            FROM cart
-            JOIN products ON cart.product_id = products.id
-            WHERE cart.user_id = ?
-            FOR UPDATE
-        `;
-
-        db.query(cartSql, [user_id], (err, items) => {
-
+        // Start transaction
+        connection.beginTransaction((err) => {
             if (err) {
-                console.log("FETCH CART ERROR:", err);
+                console.log("TRANSACTION ERROR:", err);
+                connection.release();
 
-                return db.rollback(() => {
-                    res.status(500).json({
-                        message: "Failed to fetch cart"
-                    });
+                return res.status(500).json({
+                    message: "Transaction failed"
                 });
             }
 
-            if (items.length === 0) {
-                return db.rollback(() => {
-                    res.status(400).json({
-                        message: "Your cart is empty"
-                    });
-                });
-            }
-
-            // Validate available stock
-            for (const item of items) {
-
-                if (Number(item.quantity) > Number(item.stock)) {
-
-                    return db.rollback(() => {
-                        res.status(400).json({
-                            message: `Insufficient stock for ${item.name}. Available stock: ${item.stock}`
-                        });
-                    });
+            // Rollback helper
+            const failOrder = (status, message, error) => {
+                if (error) {
+                    console.log("ORDER ERROR:", error);
                 }
 
-                if (Number(item.stock) <= 0) {
+                connection.rollback(() => {
+                    connection.release();
 
-                    return db.rollback(() => {
-                        res.status(400).json({
-                            message: `${item.name} is out of stock`
-                        });
-                    });
-                }
-            }
-
-            // Calculate total amount
-            const total = items.reduce(
-                (sum, item) =>
-                    sum + Number(item.price) * Number(item.quantity),
-                0
-            );
-
-            // Create order
-            db.query(
-                `INSERT INTO orders
-                 (user_id, total_amount, delivery_address)
-                 VALUES (?, ?, ?)`,
-                [user_id, total, address.trim()],
-                (err, result) => {
-
-                    if (err) {
-                        console.log("ORDER INSERT ERROR:", err);
-
-                        return db.rollback(() => {
-                            res.status(500).json({
-                                message: "Failed to create order"
-                            });
+                    if (!res.headersSent) {
+                        res.status(status).json({
+                            message: message
                         });
                     }
+                });
+            };
 
-                    const order_id = result.insertId;
+            // Fetch cart items and lock product rows
+            const cartSql = `
+                SELECT
+                    cart.product_id,
+                    cart.quantity,
+                    products.name,
+                    products.price,
+                    products.stock
+                FROM cart
+                JOIN products ON cart.product_id = products.id
+                WHERE cart.user_id = ?
+                FOR UPDATE
+            `;
 
-                    // Prepare order items
-                    const orderItems = items.map(item => [
-                        order_id,
-                        item.product_id,
-                        item.quantity,
-                        item.price
-                    ]);
-
-                    // Save order items
-                    db.query(
-                        `INSERT INTO order_items
-                         (order_id, product_id, quantity, price)
-                         VALUES ?`,
-                        [orderItems],
-                        (err) => {
-
-                            if (err) {
-                                console.log("ORDER ITEMS ERROR:", err);
-
-                                return db.rollback(() => {
-                                    res.status(500).json({
-                                        message: "Failed to save order items"
-                                    });
-                                });
-                            }
-
-                            // Deduct purchased quantity from stock
-                            const updateStock = (index) => {
-
-                                if (index >= items.length) {
-                                    return clearCart();
-                                }
-
-                                const item = items[index];
-
-                                db.query(
-                                    `UPDATE products
-                                     SET stock = stock - ?
-                                     WHERE id = ? AND stock >= ?`,
-                                    [
-                                        item.quantity,
-                                        item.product_id,
-                                        item.quantity
-                                    ],
-                                    (err, result) => {
-
-                                        if (err) {
-                                            console.log("STOCK UPDATE ERROR:", err);
-
-                                            return db.rollback(() => {
-                                                res.status(500).json({
-                                                    message: "Failed to update product stock"
-                                                });
-                                            });
-                                        }
-
-                                        if (result.affectedRows === 0) {
-                                            return db.rollback(() => {
-                                                res.status(400).json({
-                                                    message: `Insufficient stock for ${item.name}`
-                                                });
-                                            });
-                                        }
-
-                                        updateStock(index + 1);
-                                    }
-                                );
-                            };
-
-                            // Clear user's cart
-                            const clearCart = () => {
-
-                                db.query(
-                                    "DELETE FROM cart WHERE user_id = ?",
-                                    [user_id],
-                                    (err) => {
-
-                                        if (err) {
-                                            console.log("CLEAR CART ERROR:", err);
-
-                                            return db.rollback(() => {
-                                                res.status(500).json({
-                                                    message: "Failed to clear cart"
-                                                });
-                                            });
-                                        }
-
-                                        // Commit transaction
-                                        db.commit((err) => {
-
-                                            if (err) {
-                                                console.log("COMMIT ERROR:", err);
-
-                                                return db.rollback(() => {
-                                                    res.status(500).json({
-                                                        message: "Order failed"
-                                                    });
-                                                });
-                                            }
-
-                                            res.status(201).json({
-                                                message: "Order placed successfully!",
-                                                order_id: order_id,
-                                                total_amount: total
-                                            });
-                                        });
-                                    }
-                                );
-                            };
-
-                            updateStock(0);
-                        }
+            connection.query(cartSql, [user_id], (err, items) => {
+                if (err) {
+                    return failOrder(
+                        500,
+                        "Failed to fetch cart",
+                        err
                     );
                 }
-            );
+
+                if (items.length === 0) {
+                    return failOrder(
+                        400,
+                        "Your cart is empty"
+                    );
+                }
+
+                // Validate available stock
+                for (const item of items) {
+
+                    if (Number(item.stock) <= 0) {
+                        return failOrder(
+                            400,
+                            `${item.name} is out of stock`
+                        );
+                    }
+
+                    if (
+                        Number(item.quantity) >
+                        Number(item.stock)
+                    ) {
+                        return failOrder(
+                            400,
+                            `Insufficient stock for ${item.name}. Available stock: ${item.stock}`
+                        );
+                    }
+                }
+
+                // Calculate total amount
+                const total = items.reduce(
+                    (sum, item) =>
+                        sum +
+                        Number(item.price) *
+                        Number(item.quantity),
+                    0
+                );
+
+                // Create order
+                connection.query(
+                    `INSERT INTO orders
+                    (user_id, total_amount, delivery_address)
+                    VALUES (?, ?, ?)`,
+                    [user_id, total, address.trim()],
+                    (err, result) => {
+
+                        if (err) {
+                            return failOrder(
+                                500,
+                                "Failed to create order",
+                                err
+                            );
+                        }
+
+                        const order_id = result.insertId;
+
+                        // Prepare order items
+                        const orderItems = items.map(item => [
+                            order_id,
+                            item.product_id,
+                            item.quantity,
+                            item.price
+                        ]);
+
+                        // Save order items
+                        connection.query(
+                            `INSERT INTO order_items
+                            (order_id, product_id, quantity, price)
+                            VALUES ?`,
+                            [orderItems],
+                            (err) => {
+
+                                if (err) {
+                                    return failOrder(
+                                        500,
+                                        "Failed to save order items",
+                                        err
+                                    );
+                                }
+
+                                // Update product stock
+                                const updateStock = (index) => {
+
+                                    if (index >= items.length) {
+                                        return clearCart();
+                                    }
+
+                                    const item = items[index];
+
+                                    connection.query(
+                                        `UPDATE products
+                                        SET stock = stock - ?
+                                        WHERE id = ? AND stock >= ?`,
+                                        [
+                                            item.quantity,
+                                            item.product_id,
+                                            item.quantity
+                                        ],
+                                        (err, result) => {
+
+                                            if (err) {
+                                                return failOrder(
+                                                    500,
+                                                    "Failed to update product stock",
+                                                    err
+                                                );
+                                            }
+
+                                            if (result.affectedRows === 0) {
+                                                return failOrder(
+                                                    400,
+                                                    `Insufficient stock for ${item.name}`
+                                                );
+                                            }
+
+                                            updateStock(index + 1);
+                                        }
+                                    );
+                                };
+
+                                // Clear user's cart
+                                const clearCart = () => {
+
+                                    connection.query(
+                                        "DELETE FROM cart WHERE user_id = ?",
+                                        [user_id],
+                                        (err) => {
+
+                                            if (err) {
+                                                return failOrder(
+                                                    500,
+                                                    "Failed to clear cart",
+                                                    err
+                                                );
+                                            }
+
+                                            // Commit transaction
+                                            connection.commit((err) => {
+
+                                                if (err) {
+                                                    console.log(
+                                                        "COMMIT ERROR:",
+                                                        err
+                                                    );
+
+                                                    return connection.rollback(() => {
+                                                        connection.release();
+
+                                                        if (!res.headersSent) {
+                                                            res.status(500).json({
+                                                                message: "Order failed"
+                                                            });
+                                                        }
+                                                    });
+                                                }
+
+                                                connection.release();
+
+                                                res.status(201).json({
+                                                    message: "Order placed successfully!",
+                                                    order_id: order_id,
+                                                    total_amount: total
+                                                });
+                                            });
+                                        }
+                                    );
+                                };
+
+                                updateStock(0);
+                            }
+                        );
+                    }
+                );
+            });
         });
     });
 };
