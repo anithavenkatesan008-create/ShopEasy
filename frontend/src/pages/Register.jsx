@@ -1,36 +1,58 @@
 
 import React, { useState } from "react";
-import axios from "axios";
+import API from "../api";
+import { Link, useNavigate } from "react-router-dom";
 
 function Register() {
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
 
+    const navigate = useNavigate();
+
     const handleRegister = async (e) => {
         e.preventDefault();
 
         try {
-            const response = await axios.post(
-                "http://localhost:5000/api/auth/register",
-                { name, email, password }
+            const response = await API.post(
+                "/api/auth/register",
+                {
+                    name,
+                    email,
+                    password
+                }
             );
 
             alert(response.data.message);
 
-            window.location.href = "/login";
+            navigate("/login");
 
         } catch (error) {
-            alert(
-                error.response?.data?.message || "Registration Failed"
-            );
+            console.error("Registration Error:", error);
+
+            if (error.response) {
+                alert(
+                    "Server Error: " +
+                    error.response.status +
+                    "\n" +
+                    JSON.stringify(error.response.data)
+                );
+            } else {
+                alert(
+                    "Connection Error: " + error.message
+                );
+            }
         }
     };
 
     return (
         <div style={styles.container}>
-            <form style={styles.form} onSubmit={handleRegister}>
+            <form
+                style={styles.form}
+                onSubmit={handleRegister}
+            >
                 <h2>Create Account</h2>
+
                 <p>Join our online shopping store</p>
 
                 <input
@@ -58,10 +80,13 @@ function Register() {
                     minLength="6"
                 />
 
-                <button type="submit">Register</button>
+                <button type="submit">
+                    Register
+                </button>
 
                 <p>
-                    Already have an account? <a href="/login">Login</a>
+                    Already have an account?{" "}
+                    <Link to="/login">Login</Link>
                 </p>
             </form>
         </div>
@@ -75,6 +100,7 @@ const styles = {
         alignItems: "center",
         minHeight: "80vh"
     },
+
     form: {
         display: "flex",
         flexDirection: "column",

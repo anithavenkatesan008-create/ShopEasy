@@ -1,6 +1,6 @@
 
 import React, { useState } from "react";
-import axios from "axios";
+import API from "../api";
 import { useNavigate, Link } from "react-router-dom";
 
 function Login() {
@@ -13,29 +13,51 @@ function Login() {
         e.preventDefault();
 
         try {
-            const response = await axios.post(
-                "http://localhost:5000/api/auth/login",
+            const response = await API.post(
+                "/api/auth/login",
                 { email, password }
             );
 
-            localStorage.setItem("token", response.data.token);
-            localStorage.setItem("user", JSON.stringify(response.data.user));
+            localStorage.setItem(
+                "token",
+                response.data.token
+            );
+
+            localStorage.setItem(
+                "user",
+                JSON.stringify(response.data.user)
+            );
 
             alert("Login Successful!");
 
             navigate("/");
 
         } catch (error) {
-            alert(
-                error.response?.data?.message || "Login Failed"
-            );
+            console.error("Login Error:", error);
+
+            if (error.response) {
+                alert(
+                    "Status: " +
+                    error.response.status +
+                    "\nMessage: " +
+                    JSON.stringify(error.response.data)
+                );
+            } else {
+                alert(
+                    "Connection Error: " + error.message
+                );
+            }
         }
     };
 
     return (
         <div style={styles.container}>
-            <form style={styles.form} onSubmit={handleLogin}>
+            <form
+                style={styles.form}
+                onSubmit={handleLogin}
+            >
                 <h2>Welcome Back!</h2>
+
                 <p>Login to your account</p>
 
                 <input
@@ -54,10 +76,13 @@ function Login() {
                     required
                 />
 
-                <button type="submit">Login</button>
+                <button type="submit">
+                    Login
+                </button>
 
                 <p>
-                    Don't have an account? <Link to="/register">Register</Link>
+                    Don't have an account?{" "}
+                    <Link to="/register">Register</Link>
                 </p>
             </form>
         </div>
@@ -71,6 +96,7 @@ const styles = {
         alignItems: "center",
         minHeight: "80vh"
     },
+
     form: {
         display: "flex",
         flexDirection: "column",
